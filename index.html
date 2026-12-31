@@ -61,16 +61,11 @@ body.flying #aboutBtn,body.flying #hint,body.flying #doneBtn,body.flying #pop{op
 #bar .c[data-v=deny].act{color:#151530;background:#d6d2f2;border-color:#d6d2f2}
 #bar .c[data-v=no].act{color:var(--ink);background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.32)}
 
-/* 口令、开场 */
+/* 加载、开场 */
 .layer{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:0 30px;transition:opacity 1.8s ease}
 .layer.gone{opacity:0;pointer-events:none}
 #lock .t{font-family:var(--hand);font-size:17px;letter-spacing:.8em;padding-left:.8em;color:var(--warm);margin-bottom:40px}
-#pw{width:min(240px,78vw);font:inherit;font-size:16px;letter-spacing:.24em;text-align:center;color:var(--ink);background:transparent;border:0;
-  border-bottom:1px solid rgba(255,236,200,.3);padding:10px 4px;outline:none;-webkit-user-select:text;user-select:text;border-radius:0}
-#pw::placeholder{color:var(--faint);letter-spacing:.4em}
 #lockMsg{height:20px;margin-top:20px;font-size:12px;letter-spacing:.24em;color:var(--dim)}
-.shake{animation:shake .45s}
-@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 #intro p{margin:0;font-family:var(--hand);font-size:18px;line-height:2.3;letter-spacing:.12em;opacity:0;filter:blur(6px);transform:translateY(6px);
   transition:opacity 2s ease,filter 2s ease,transform 2s ease;text-shadow:0 2px 14px rgba(6,8,30,.6)}
 #intro p.on{opacity:1;filter:none;transform:none}
@@ -124,7 +119,6 @@ body.flying #aboutBtn,body.flying #hint,body.flying #doneBtn,body.flying #pop{op
 
 <div class="layer" id="lock">
   <div class="t">小 行 星</div>
-  <input id="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="口 令" enterkeyhint="go">
   <div id="lockMsg"></div>
 </div>
 <div class="layer gone" id="intro">
@@ -161,8 +155,8 @@ state.lit = state.lit || {}; state.rose = state.rose || {};
 const anim = { lit: {}, rose: {} };   // 刚点亮、刚种下的动画起点
 function save() { store.set(STORE_KEY, state); }
 
-/* ================= 口令 ================= */
-const pw = $('pw'), lockMsg = $('lockMsg');
+/* ================= 打开（不用输口令，进来自动解开 data.bin） ================= */
+const OPEN_WORD = 'getafeel2026', lockMsg = $('lockMsg');
 const dataBuf = fetch('data.bin').then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
   .catch(() => fetch('data.txt').then((r) => r.text()).then((t) => Uint8Array.from(atob(t.trim()), (c) => c.charCodeAt(0)).buffer));
 const ub64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -172,24 +166,19 @@ async function unseal(secret, salt, iv, ct, iterations) {
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct)));
 }
 async function unlock() {
-  const word = pw.value.trim(); if (!word) return;
   lockMsg.textContent = '星星在亮起来……';
   try {
     const b = new Uint8Array(await dataBuf);
-    const box = await unseal(word, b.slice(0, 16), b.slice(16, 28), b.slice(28), 310000);
+    const box = await unseal(OPEN_WORD, b.slice(0, 16), b.slice(16, 28), b.slice(28), 310000);
     works = box.works; owners = box.owners || {};
   } catch (e) {
-    lockMsg.textContent = '不对，再试试';
-    pw.classList.remove('shake'); void pw.offsetWidth; pw.classList.add('shake'); return;
+    lockMsg.textContent = '没打开，刷新试试'; return;
   }
-  pw.blur();
   if (!state.t0) state.t0 = Date.now();
   save();
   begin();
 }
-pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') unlock(); });
-pw.addEventListener('change', unlock);
-setTimeout(() => pw.focus(), 300);
+unlock();
 
 let planetsIn = 0, planetsT0 = 0;
 function begin() {
